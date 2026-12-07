@@ -309,6 +309,9 @@ class _PantallaIptvPrincipalState extends State<PantallaIptvPrincipal> {
     bool tieneVideoListo,
     VideoPlayerController? controller,
   ) {
+    final playerController = controller;
+    final listo = tieneVideoListo && playerController != null;
+
     return GestureDetector(
       onTap: _alternarPantallaCompleta,
       child: Container(
@@ -316,16 +319,16 @@ class _PantallaIptvPrincipalState extends State<PantallaIptvPrincipal> {
         child: Stack(
           alignment: Alignment.center,
           children: [
-            if (tieneVideoListo)
+            if (listo)
               Center(
                 child: AspectRatio(
-                  aspectRatio: controller.value.aspectRatio > 0
-                      ? controller.value.aspectRatio
+                  aspectRatio: playerController.value.aspectRatio > 0
+                      ? playerController.value.aspectRatio
                       : 16 / 9,
-                  child: VideoPlayer(controller),
+                  child: VideoPlayer(playerController),
                 ),
               ),
-            if (_cargandoVideo || !tieneVideoListo)
+            if (_cargandoVideo || !listo)
               const CircularProgressIndicator(),
             Positioned(
               top: 16,
