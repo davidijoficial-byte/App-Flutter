@@ -13,49 +13,6 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  build_android:
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - name: Descargar código del repositorio
-        uses: actions/checkout@v4
-
-      - name: Configurar Java
-        uses: actions/setup-java@v4
-        with:
-          distribution: 'temurin'
-          java-version: '17'
-
-      - name: Instalar Flutter
-        uses: subosito/flutter-action@v2
-        with:
-          channel: 'stable'
-
-      - name: Preparar proyecto, dependencias y compilar APK
-        run: |
-          flutter create --org com.tailscale.iptv app_iptv
-          if [ -f "main.dart" ]; then cp main.dart app_iptv/lib/main.dart; fi
-          cd app_iptv
-          flutter pub add http video_player shared_preferences
-          flutter pub get
-          python3 - <<'PY'
-          from pathlib import Path
-          p = Path("android/app/src/main/AndroidManifest.xml")
-          s = p.read_text()
-          if 'android.permission.INTERNET' not in s:
-              s = s.replace('<application', '<uses-permission android:name="android.permission.INTERNET"/>\\n    <application', 1)
-          s = s.replace('<application', '<application android:usesCleartextTraffic="true"', 1)
-          p.write_text(s)
-          PY
-          flutter build apk --release
-
-      - name: Subir APK como artefacto descargable
-        uses: actions/upload-artifact@v4
-        with:
-          name: iptv-android-apk
-          path: app_iptv/build/app/outputs/flutter-apk/app-release.apk
-          retention-days: 7
-
   build_ios:
     runs-on: macos-latest
     timeout-minutes: 45
