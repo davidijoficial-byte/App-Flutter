@@ -28,7 +28,7 @@ jobs:
           flutter create --org com.tailscale.iptv app_iptv
           if [ -f "main.dart" ]; then cp main.dart app_iptv/lib/main.dart; fi
           cd app_iptv
-          flutter pub add http video_player
+          flutter pub add http video_player shared_preferences
           flutter pub get
           python3 -c 'p="android/app/src/main/AndroidManifest.xml"; s=open(p).read(); open(p,"w").write(s.replace("<application", "<application android:usesCleartextTraffic=\"true\"", 1))'
           flutter build apk --release
@@ -55,7 +55,7 @@ jobs:
           flutter create --org com.tailscale.iptv app_iptv
           if [ -f "main.dart" ]; then cp main.dart app_iptv/lib/main.dart; fi
           cd app_iptv
-          flutter pub add http video_player
+          flutter pub add http video_player shared_preferences
           flutter pub get
           flutter build ios --release --no-codesign
           mkdir -p Payload
