@@ -5,9 +5,17 @@ on:
     branches: [ main ]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: app-flutter-build-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build_android:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - name: Descargar código del repositorio
         uses: actions/checkout@v4
@@ -46,9 +54,11 @@ jobs:
         with:
           name: iptv-android-apk
           path: app_iptv/build/app/outputs/flutter-apk/app-release.apk
+          retention-days: 7
 
   build_ios:
     runs-on: macos-latest
+    timeout-minutes: 45
     steps:
       - name: Descargar código del repositorio
         uses: actions/checkout@v4
@@ -58,20 +68,47 @@ jobs:
         with:
           channel: 'stable'
 
-      - name: Preparar proyecto, dependencias y compilar IPA
+      - name: Preparar proyecto Flutter para iOS
         run: |
           flutter create --org com.tailscale.iptv app_iptv
           if [ -f "main.dart" ]; then cp main.dart app_iptv/lib/main.dart; fi
           cd app_iptv
           flutter pub add http video_player shared_preferences
           flutter pub get
+
+      - name: Permitir conexiones HTTP y acceso a la red local
+        run: |
+          cd app_iptv
+          python3 - <<'PY'
+          import plistlib
+          from pathlib import Path
+          p = Path("ios/Runner/Info.plist")
+          with p.open("rb") as f:
+              data = plistlib.load(f)
+          data["NSAppTransportSecurity"] = {
+              "NSAllowsArbitraryLoads": True,
+              "NSAllowsLocalNetworking": True
+          }
+          data["NSLocalNetworkUsageDescription"] = "La aplicación necesita acceder a tu red local para cargar listas M3U y reproducir canales desde tu servidor."
+          with p.open("wb") as f:
+              plistlib.dump(data, f)
+          PY
+
+      - name: Compilar aplicación iOS sin firma
+        run: |
+          cd app_iptv
           flutter build ios --release --no-codesign
+
+      - name: Empaquetar IPA
+        run: |
+          cd app_iptv
           mkdir -p Payload
-          mv build/ios/Release-iphoneos/Runner.app Payload/
-          zip -r -y iptv-ios-sin-firmar.ipa Payload/
+          cp -R build/ios/iphoneos/Runner.app Payload/
+          /usr/bin/ditto -c -k --sequesterRsrc --keepParent Payload iptv-ios-sin-firmar.ipa
 
       - name: Subir IPA como artefacto descargable
         uses: actions/upload-artifact@v4
         with:
           name: iptv-ios-ipa
           path: app_iptv/iptv-ios-sin-firmar.ipa
+          retention-days: 7
