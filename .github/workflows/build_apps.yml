@@ -31,14 +31,14 @@ jobs:
           flutter pub add http video_player shared_preferences
           flutter pub get
           python3 - <<'PY'
-from pathlib import Path
-p = Path("android/app/src/main/AndroidManifest.xml")
-s = p.read_text()
-if 'android.permission.INTERNET' not in s:
-    s = s.replace('<application', '<uses-permission android:name="android.permission.INTERNET"/>\\n    <application', 1)
-s = s.replace('<application', '<application android:usesCleartextTraffic="true"', 1)
-p.write_text(s)
-PY
+          from pathlib import Path
+          p = Path("android/app/src/main/AndroidManifest.xml")
+          s = p.read_text()
+          if 'android.permission.INTERNET' not in s:
+              s = s.replace('<application', '<uses-permission android:name="android.permission.INTERNET"/>\n    <application', 1)
+          s = s.replace('<application', '<application android:usesCleartextTraffic="true"', 1)
+          p.write_text(s)
+          PY
           flutter build apk --release
 
       - name: Subir APK como artefacto descargable
