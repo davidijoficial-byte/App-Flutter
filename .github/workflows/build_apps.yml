@@ -10,7 +10,7 @@ permissions:
 
 concurrency:
   group: app-flutter-build-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   build_android:
@@ -43,7 +43,7 @@ jobs:
           p = Path("android/app/src/main/AndroidManifest.xml")
           s = p.read_text()
           if 'android.permission.INTERNET' not in s:
-              s = s.replace('<application', '<uses-permission android:name="android.permission.INTERNET"/>\n    <application', 1)
+              s = s.replace('<application', '<uses-permission android:name="android.permission.INTERNET"/>\\n    <application', 1)
           s = s.replace('<application', '<application android:usesCleartextTraffic="true"', 1)
           p.write_text(s)
           PY
