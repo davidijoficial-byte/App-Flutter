@@ -30,7 +30,7 @@ jobs:
           cd app_iptv
           flutter pub add http video_player
           flutter pub get
-          usesCleartextTraffic
+          python3 -c 'p="android/app/src/main/AndroidManifest.xml"; s=open(p).read(); open(p,"w").write(s.replace("<application", "<application android:usesCleartextTraffic=\"true\"", 1))'
           flutter build apk --release
 
       - name: Subir APK como artefacto descargable
@@ -46,12 +46,6 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Instalar Flutter
-        uses: actions/setup-java@v4
-        with:
-          distribution: 'temurin'
-          java-version: '17'
-
-      - name: Instalar Flutter
         uses: subosito/flutter-action@v2
         with:
           channel: 'stable'
@@ -65,7 +59,7 @@ jobs:
           flutter pub get
           flutter build ios --release --no-codesign
           mkdir -p Payload
-          mv build/ios/iphoneos/Runner.app Payload/
+          mv build/ios/Release-iphoneos/Runner.app Payload/
           zip -r -y iptv-ios-sin-firmar.ipa Payload/
 
       - name: Subir IPA como artefacto descargable
