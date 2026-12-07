@@ -1,0 +1,66 @@
+name: Compilar Android (APK) e iOS (IPA)
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build_android:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Descargar tu código
+        uses: actions/checkout@v4
+
+      - name: Configurar Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Instalar Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+
+      - name: Crear estructura y compilar APK
+        run: |
+          flutter create --org com.miempresa app_compilada
+          if [ -f "main.dart" ]; then cp main.dart app_compilada/lib/main.dart; fi
+          cd app_compilada
+          flutter pub get
+          flutter build apk --release
+
+      - name: Guardar APK descargable
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-android-release
+          path: app_compilada/build/app/outputs/flutter-apk/app-release.apk
+
+  build_ios:
+    runs-on: macos-latest
+    steps:
+      - name: Descargar tu código
+        uses: actions/checkout@v4
+
+      - name: Instalar Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+
+      - name: Crear estructura y compilar IPA para iOS
+        run: |
+          flutter create --org com.miempresa app_compilada
+          if [ -f "main.dart" ]; then cp main.dart app_compilada/lib/main.dart; fi
+          cd app_compilada
+          flutter pub get
+          flutter build ios --release --no-codesign
+          mkdir -p Payload
+          mv build/ios/iphoneos/Runner.app Payload/
+          zip -r -y app-ios-sin-firmar.ipa Payload/
+
+      - name: Guardar IPA descargable
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-ios-release
+          path: app_compilada/Payload/../app-ios-sin-firmar.ipa
