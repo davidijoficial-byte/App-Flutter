@@ -164,7 +164,7 @@ class _ReproductorTvPageState extends State<ReproductorTvPage> {
     final nuevoController = VideoPlayerController.networkUrl(Uri.parse(canal.url));
     try {
       await nuevoController.initialize();
-      await nuevoController.setPlayWhileBuffering(true);
+      
       await nuevoController.play();
       if (!mounted) {
         await nuevoController.dispose();
