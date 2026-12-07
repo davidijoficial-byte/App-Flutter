@@ -1,4 +1,4 @@
-name: Compilar Android (APK) e iOS (IPA)
+name: Compilar IPTV Android (APK) e iOS (IPA)
 
 on:
   push:
@@ -9,7 +9,7 @@ jobs:
   build_android:
     runs-on: ubuntu-latest
     steps:
-      - name: Descargar tu código
+      - name: Descargar código del repositorio
         uses: actions/checkout@v4
 
       - name: Configurar Java
@@ -23,44 +23,52 @@ jobs:
         with:
           channel: 'stable'
 
-      - name: Crear estructura y compilar APK
+      - name: Preparar proyecto, dependencias y compilar APK
         run: |
-          flutter create --org com.miempresa app_compilada
-          if [ -f "main.dart" ]; then cp main.dart app_compilada/lib/main.dart; fi
-          cd app_compilada
+          flutter create --org com.tailscale.iptv app_iptv
+          if [ -f "main.dart" ]; then cp main.dart app_iptv/lib/main.dart; fi
+          cd app_iptv
+          flutter pub add http video_player
           flutter pub get
           flutter build apk --release
 
-      - name: Guardar APK descargable
+      - name: Subir APK como artefacto descargable
         uses: actions/upload-artifact@v4
         with:
-          name: app-android-release
-          path: app_compilada/build/app/outputs/flutter-apk/app-release.apk
+          name: iptv-android-apk
+          path: app_iptv/build/app/outputs/flutter-apk/app-release.apk
 
   build_ios:
     runs-on: macos-latest
     steps:
-      - name: Descargar tu código
+      - name: Descargar código del repositorio
         uses: actions/checkout@v4
+
+      - name: Instalar Flutter
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
 
       - name: Instalar Flutter
         uses: subosito/flutter-action@v2
         with:
           channel: 'stable'
 
-      - name: Crear estructura y compilar IPA para iOS
+      - name: Preparar proyecto, dependencias y compilar IPA
         run: |
-          flutter create --org com.miempresa app_compilada
-          if [ -f "main.dart" ]; then cp main.dart app_compilada/lib/main.dart; fi
-          cd app_compilada
+          flutter create --org com.tailscale.iptv app_iptv
+          if [ -f "main.dart" ]; then cp main.dart app_iptv/lib/main.dart; fi
+          cd app_iptv
+          flutter pub add http video_player
           flutter pub get
           flutter build ios --release --no-codesign
           mkdir -p Payload
           mv build/ios/iphoneos/Runner.app Payload/
-          zip -r -y app-ios-sin-firmar.ipa Payload/
+          zip -r -y iptv-ios-sin-firmar.ipa Payload/
 
-      - name: Guardar IPA descargable
+      - name: Subir IPA como artefacto descargable
         uses: actions/upload-artifact@v4
         with:
-          name: app-ios-release
-          path: app_compilada/Payload/../app-ios-sin-firmar.ipa
+          name: iptv-ios-ipa
+          path: app_iptv/iptv-ios-sin-firmar.ipa
