@@ -1,14 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
-import 'package:media_kit/media_kit.dart';
-import 'package:media_kit_video/media_kit_video.dart';
-import 'package:wakelock_plus/wakelock_plus.dart';
+import 'package:video_player/video_player.dart';
 
-void main() async {
+void main() {
   WidgetsFlutterBinding.ensureInitialized();
-  MediaKit.ensureInitialized();
-  await WakelockPlus.enable();
   runApp(const TailscaleIptvApp());
 }
 
@@ -59,9 +55,7 @@ class ReproductorTvPage extends StatefulWidget {
 }
 
 class _ReproductorTvPageState extends State<ReproductorTvPage> {
-  late final Player _player;
-  late final VideoController _videoController;
-
+  VideoPlayerController? _controller;
   final TextEditingController _urlController = TextEditingController(
     text: 'http://100.64.0.10:8080/lista.m3u',
   );
@@ -76,12 +70,6 @@ class _ReproductorTvPageState extends State<ReproductorTvPage> {
   @override
   void initState() {
     super.initState();
-    _player = Player(
-      configuration: const PlayerConfiguration(
-        bufferSize: 16 * 1024 * 1024,
-      ),
-    );
-    _videoController = VideoController(_player);
     _cargarListaM3U();
   }
 
@@ -168,7 +156,30 @@ class _ReproductorTvPageState extends State<ReproductorTvPage> {
     });
 
     await _aplicarModoPantalla(_pantallaCompleta);
-    await _player.open(Media(canal.url), play: true);
+
+    final anterior = _controller;
+    _controller = null;
+    await anterior?.dispose();
+
+    final nuevoController = VideoPlayerController.networkUrl(Uri.parse(canal.url));
+    try {
+      await nuevoController.initialize();
+      await nuevoController.setPlayWhileBuffering(true);
+      await nuevoController.play();
+      if (!mounted) {
+        await nuevoController.dispose();
+        return;
+      }
+      setState(() {
+        _controller = nuevoController;
+      });
+    } catch (e) {
+      await nuevoController.dispose();
+      if (!mounted) return;
+      setState(() {
+        _estadoError = 'No se pudo reproducir el canal: $e';
+      });
+    }
   }
 
   Future<void> _cambiarCanalRelativo(int delta) async {
@@ -224,11 +235,25 @@ class _ReproductorTvPageState extends State<ReproductorTvPage> {
 
   @override
   void dispose() {
-    WakelockPlus.disable();
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     _urlController.dispose();
-    _player.dispose();
+    _controller?.dispose();
     super.dispose();
+  }
+
+  Widget _construirVisorVideo() {
+    final ctrl = _controller;
+    if (ctrl == null || !ctrl.value.isInitialized) {
+      return const Center(
+        child: CircularProgressIndicator(),
+      );
+    }
+    return Center(
+      child: AspectRatio(
+        aspectRatio: ctrl.value.aspectRatio > 0 ? ctrl.value.aspectRatio : 16 / 9,
+        child: VideoPlayer(ctrl),
+      ),
+    );
   }
 
   @override
@@ -252,7 +277,7 @@ class _ReproductorTvPageState extends State<ReproductorTvPage> {
     return Stack(
       fit: StackFit.expand,
       children: [
-        Video(controller: _videoController),
+        _construirVisorVideo(),
         if (_mostrarOverlay) ...[
           Positioned(
             top: 24,
@@ -349,7 +374,7 @@ class _ReproductorTvPageState extends State<ReproductorTvPage> {
                           borderRadius: BorderRadius.circular(12),
                         ),
                         clipBehavior: Clip.antiAlias,
-                        child: Video(controller: _videoController),
+                        child: _construirVisorVideo(),
                       ),
                     ),
                     Padding(
@@ -556,3 +581,11 @@ class _TarjetaCanalTvState extends State<_TarjetaCanalTv> {
     );
   }
 }
+
+
+
+
+   
+   
+   
+                         
