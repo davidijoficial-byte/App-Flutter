@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:video_player/video_player.dart';
 
 void main() {
@@ -50,9 +51,7 @@ class PantallaIptvPrincipal extends StatefulWidget {
 }
 
 class _PantallaIptvPrincipalState extends State<PantallaIptvPrincipal> {
-  final TextEditingController _urlController = TextEditingController(
-    text: 'http://192.168.0.172:8090/Hash.m3u',
-  );
+  final TextEditingController _urlController = TextEditingController();
   final FocusNode _urlFocusNode = FocusNode();
   final FocusNode _cargarFocusNode = FocusNode();
   final FocusNode _anteriorFocusNode = FocusNode();
@@ -66,6 +65,19 @@ class _PantallaIptvPrincipalState extends State<PantallaIptvPrincipal> {
   bool _pantallaCompleta = false;
   bool _cargandoVideo = false;
   VideoPlayerController? _videoController;
+
+  @override
+  void initState() {
+    super.initState();
+    _cargarUrlGuardada();
+  }
+
+  Future<void> _cargarUrlGuardada() async {
+    final preferencias = await SharedPreferences.getInstance();
+    final urlGuardada = preferencias.getString('url_m3u_guardada');
+    if (!mounted || urlGuardada == null || urlGuardada.isEmpty) return;
+    _urlController.text = urlGuardada;
+  }
 
   @override
   void dispose() {
@@ -89,6 +101,9 @@ class _PantallaIptvPrincipalState extends State<PantallaIptvPrincipal> {
       });
       return;
     }
+
+    final preferencias = await SharedPreferences.getInstance();
+    await preferencias.setString('url_m3u_guardada', textoUrl);
 
     setState(() {
       _cargandoLista = true;
