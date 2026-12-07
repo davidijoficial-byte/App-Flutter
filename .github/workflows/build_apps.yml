@@ -30,6 +30,7 @@ jobs:
           cd app_iptv
           flutter pub add http video_player
           flutter pub get
+          usesCleartextTraffic
           flutter build apk --release
 
       - name: Subir APK como artefacto descargable
