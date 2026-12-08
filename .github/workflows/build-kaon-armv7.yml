@@ -1,0 +1,93 @@
+name: Build IPTV Kaon 6130 ARMv7
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-armv7:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+
+      - name: Generate Android project
+        run: flutter create --platforms=android --org com.kaon.iptv .
+
+      - name: Configure Android TV and local IPTV networking
+        run: |
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+
+          path = Path("android/app/src/main/AndroidManifest.xml")
+          tree = ET.parse(path)
+          root = tree.getroot()
+          android = "{http://schemas.android.com/apk/res/android}"
+          root.set("xmlns:tools", "http://schemas.android.com/tools")
+
+          def ensure(tag, name, required=None):
+              for item in root.findall(tag):
+                  if item.get(android + "name") == name:
+                      return item
+              item = ET.Element(tag)
+              item.set(android + "name", name)
+              if required is not None:
+                  item.set(android + "required", required)
+              root.insert(0, item)
+              return item
+
+          ensure("uses-permission", "android.permission.INTERNET")
+          ensure("uses-feature", "android.software.leanback", "false")
+          ensure("uses-feature", "android.hardware.touchscreen", "false")
+
+          app = root.find("application")
+          app.set(android + "usesCleartextTraffic", "true")
+          app.set(android + "label", "IPTV Kaon")
+
+          for activity in app.findall("activity"):
+              if activity.get(android + "name", "").endswith("MainActivity"):
+                  activity.set(android + "screenOrientation", "landscape")
+                  for intent in activity.findall("intent-filter"):
+                      actions = [x.get(android + "name") for x in intent.findall("action")]
+                      if "android.intent.action.MAIN" in actions:
+                          categories = [x.get(android + "name") for x in intent.findall("category")]
+                          if "android.intent.category.LEANBACK_LAUNCHER" not in categories:
+                              cat = ET.SubElement(intent, "category")
+                              cat.set(android + "name", "android.intent.category.LEANBACK_LAUNCHER")
+
+          ET.indent(tree, space="  ")
+          tree.write(path, encoding="utf-8", xml_declaration=True)
+          PY
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Analyze Flutter project
+        run: flutter analyze
+
+      - name: Build 32-bit ARM APK
+        run: flutter build apk --release --target-platform android-arm
+
+      - name: Upload Kaon 6130 APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: iptv-kaon6130-armv7
+          path: build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+          retention-days: 14
