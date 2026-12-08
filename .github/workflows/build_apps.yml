@@ -1,4 +1,4 @@
-name: Compilar IPTV Android (APK) e iOS (IPA)
+name: Compilar IPTV Android (ARMv7/ARM64) e iOS (IPA)
 
 on:
   push:
@@ -13,6 +13,49 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  build_android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Descargar código
+        uses: actions/checkout@v4
+
+      - name: Instalar Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+
+      - name: Preparar proyecto Flutter para Android
+        run: |
+          flutter create --org com.tailscale.iptv --platforms=android app_iptv
+          cp main.dart app_iptv/lib/main.dart
+          cd app_iptv
+          flutter pub add http video_player shared_preferences
+          flutter pub get
+
+      - name: Permitir HTTP para listas locales
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("app_iptv/android/app/src/main/AndroidManifest.xml")
+          s = p.read_text()
+          s = s.replace("<application", '<uses-permission android:name="android.permission.INTERNET"/>\\n    <application', 1)
+          s = s.replace('<application', '<application android:usesCleartextTraffic="true"', 1)
+          p.write_text(s)
+          PY
+
+      - name: Compilar APK ARMv7 y ARM64
+        run: |
+          cd app_iptv
+          flutter build apk --release --target-platform android-arm,android-arm64 --split-per-abi
+
+      - name: Publicar APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: iptv-android-armv7-arm64
+          path: app_iptv/build/app/outputs/flutter-apk/*.apk
+          retention-days: 14
+
   build_ios:
     runs-on: macos-latest
     timeout-minutes: 45
@@ -23,11 +66,11 @@ jobs:
       - name: Instalar Flutter
         uses: subosito/flutter-action@v2
         with:
-          channel: 'stable'
+          channel: stable
 
       - name: Preparar proyecto Flutter para iOS
         run: |
-          flutter create --org com.tailscale.iptv app_iptv
+          flutter create --org com.tailscale.iptv --platforms=ios app_iptv
           if [ -f "main.dart" ]; then cp main.dart app_iptv/lib/main.dart; fi
           cd app_iptv
           flutter pub add http video_player shared_preferences
