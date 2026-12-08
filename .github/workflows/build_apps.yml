@@ -1,8 +1,6 @@
 name: Compilar IPTV Android (ARMv7/ARM64) e iOS (IPA)
 
 on:
-  push:
-    branches: [ main ]
   workflow_dispatch:
 
 permissions:
