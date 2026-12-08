@@ -1,0 +1,68 @@
+name: Build Android ARMv7 APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.29.3'
+          channel: stable
+          cache: true
+
+      - name: Generate Android project files
+        run: flutter create --platforms=android --project-name app_flutter --org com.davidijoficial .
+
+      - name: Use IPTV app entry point
+        run: |
+          mkdir -p lib
+          cp main.dart lib/main.dart
+
+      - name: Configure network permissions
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('android/app/src/main/AndroidManifest.xml')
+          s = p.read_text()
+          if 'android.permission.INTERNET' not in s:
+              s = s.replace('<manifest', '<manifest\\n    xmlns:android="http://schemas.android.com/apk/res/android"', 1) if 'xmlns:android=' not in s else s
+              s = s.replace('<application', '    <uses-permission android:name="android.permission.INTERNET"/>\\n    <application', 1)
+          if 'android:usesCleartextTraffic=' not in s:
+              s = s.replace('<application', '<application android:usesCleartextTraffic="true"', 1)
+          p.write_text(s)
+          PY
+
+      - name: Resolve dependencies
+        run: flutter pub get
+
+      - name: Analyze Dart code
+        run: flutter analyze --no-pub
+
+      - name: Build ARMv7 release APK
+        run: flutter build apk --release --target-platform android-arm
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-flutter-armv7
+          path: build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+          retention-days: 14
