@@ -186,6 +186,7 @@ class _PantallaIptvPrincipalState extends State<PantallaIptvPrincipal> {
     String? nombrePendiente;
     String? grupoPendiente;
     String? epgIdPendiente;
+    String? epgNombrePendiente;
 
     for (final rawLine in lineas) {
       final linea = rawLine.trim();
@@ -195,7 +196,7 @@ class _PantallaIptvPrincipalState extends State<PantallaIptvPrincipal> {
         final grupoMatch = RegExp(r'group-title="([^"]*)"').firstMatch(linea);
         grupoPendiente = grupoMatch?.group(1);
         epgIdPendiente = RegExp(r'tvg-id="([^"]*)"').firstMatch(linea)?.group(1);
-        final epgNombre = RegExp(r'tvg-name="([^"]*)"').firstMatch(linea)?.group(1);
+        epgNombrePendiente = RegExp(r'tvg-name="([^"]*)"').firstMatch(linea)?.group(1);
 
         final comaIndex = linea.lastIndexOf(',');
         nombrePendiente = comaIndex != -1
@@ -213,13 +214,14 @@ class _PantallaIptvPrincipalState extends State<PantallaIptvPrincipal> {
               url: linea,
               grupo: grupoPendiente,
               epgId: epgIdPendiente,
-              epgNombre: nombrePendiente,
+              epgNombre: (epgNombrePendiente?.isNotEmpty == true) ? epgNombrePendiente : nombrePendiente,
             ),
           );
         }
         nombrePendiente = null;
         grupoPendiente = null;
         epgIdPendiente = null;
+        epgNombrePendiente = null;
       }
     }
 
