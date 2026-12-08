@@ -74,6 +74,7 @@ class _PantallaIptvPrincipalState extends State<PantallaIptvPrincipal> {
   static const String _urlEpg = 'https://raw.githubusercontent.com/davidmuma/EPG_dobleM/master/guiatv.xml';
   List<CanalIptv> _canales = [];
   final Map<String, List<EpgPrograma>> _epgPorCanal = {};
+  final Map<String, String> _epgIdPorNombre = {};
   bool _cargandoEpg = false;
   bool _mostrarGuia = false;
   int _indiceActual = -1;
@@ -184,6 +185,7 @@ class _PantallaIptvPrincipalState extends State<PantallaIptvPrincipal> {
     final List<CanalIptv> resultado = [];
     String? nombrePendiente;
     String? grupoPendiente;
+    String? epgIdPendiente;
 
     for (final rawLine in lineas) {
       final linea = rawLine.trim();
@@ -192,7 +194,7 @@ class _PantallaIptvPrincipalState extends State<PantallaIptvPrincipal> {
       if (linea.startsWith('#EXTINF:')) {
         final grupoMatch = RegExp(r'group-title="([^"]*)"').firstMatch(linea);
         grupoPendiente = grupoMatch?.group(1);
-        final epgId = RegExp(r'tvg-id="([^"]*)"').firstMatch(linea)?.group(1);
+        epgIdPendiente = RegExp(r'tvg-id="([^"]*)"').firstMatch(linea)?.group(1);
         final epgNombre = RegExp(r'tvg-name="([^"]*)"').firstMatch(linea)?.group(1);
 
         final comaIndex = linea.lastIndexOf(',');
@@ -210,13 +212,14 @@ class _PantallaIptvPrincipalState extends State<PantallaIptvPrincipal> {
               nombre: nombrePendiente ?? 'Canal ${resultado.length + 1}',
               url: linea,
               grupo: grupoPendiente,
-              epgId: RegExp(r'tvg-id="([^"]*)"').firstMatch(nombrePendiente == null ? '' : lineas.firstWhere((l) => l.trim().startsWith('#EXTINF:') && l.contains(nombrePendiente!), orElse: () => ''))?.group(1),
+              epgId: epgIdPendiente,
               epgNombre: nombrePendiente,
             ),
           );
         }
         nombrePendiente = null;
         grupoPendiente = null;
+        epgIdPendiente = null;
       }
     }
 
@@ -237,14 +240,14 @@ class _PantallaIptvPrincipalState extends State<PantallaIptvPrincipal> {
       .trim();
 
   DateTime? _fechaXmltv(String valor) {
-    final match = RegExp(r'^(\\d{4})(\\d{2})(\\d{2})(\\d{2})(\\d{2})(\\d{2})').firstMatch(valor.trim());
+    final match = RegExp(r'^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})').firstMatch(valor.trim());
     if (match == null) return null;
     try {
       final utc = DateTime.utc(
         int.parse(match.group(1)!), int.parse(match.group(2)!), int.parse(match.group(3)!),
         int.parse(match.group(4)!), int.parse(match.group(5)!), int.parse(match.group(6)!),
       );
-      final zona = RegExp(r'([+-])(\\d{2})(\\d{2})').firstMatch(valor.trim());
+      final zona = RegExp(r'([+-])(\d{2})(\d{2})').firstMatch(valor.trim());
       if (zona == null) return utc.toLocal();
       final minutos = (int.parse(zona.group(2)!) * 60 + int.parse(zona.group(3)!)) * (zona.group(1) == '+' ? 1 : -1);
       return utc.subtract(Duration(minutes: minutos)).toLocal();
@@ -259,13 +262,14 @@ class _PantallaIptvPrincipalState extends State<PantallaIptvPrincipal> {
       if (response.statusCode < 200 || response.statusCode >= 300) throw Exception('HTTP ${response.statusCode}');
       final xml = response.body;
       final nombresXml = <String, String>{};
-      for (final m in RegExp(r'<channel\\b([^>]*)>([\\s\\S]*?)</channel>', caseSensitive: false).allMatches(xml)) {
-        final id = RegExp(r'\\bid="([^"]+)"').firstMatch(m.group(1)!)?.group(1);
-        final nombre = RegExp(r'<display-name[^>]*>([\\s\\S]*?)</display-name>', caseSensitive: false).firstMatch(m.group(2)!)?.group(1);
+      for (final m in RegExp(r'<channel\b([^>]*)>([\s\S]*?)</channel>', caseSensitive: false).allMatches(xml)) {
+        final id = RegExp(r'\bid="([^"]+)"').firstMatch(m.group(1)!)?.group(1);
+        final nombre = RegExp(r'<display-name[^>]*>([\s\S]*?)</display-name>', caseSensitive: false).firstMatch(m.group(2)!)?.group(1);
         if (id != null && nombre != null) nombresXml[id] = _decodificarXml(nombre.replaceAll(RegExp(r'<[^>]+>'), '').trim());
       }
       final idsPorNombre = <String, String>{};
       for (final entry in nombresXml.entries) { idsPorNombre[_normalizarNombre(entry.value)] = entry.key; }
+      if (mounted) setState(() { _epgIdPorNombre..clear()..addAll(idsPorNombre); });
       final idsCanal = <int, String>{};
       for (var i = 0; i < _canales.length; i++) {
         final c = _canales[i];
@@ -275,20 +279,20 @@ class _PantallaIptvPrincipalState extends State<PantallaIptvPrincipal> {
         if (idsPorNombre.containsKey(nombre)) idsCanal[i] = idsPorNombre[nombre]!;
       }
       final nuevos = <String, List<EpgPrograma>>{};
-      for (final m in RegExp(r'<programme\\b([^>]*)>([\\s\\S]*?)</programme>', caseSensitive: false).allMatches(xml)) {
+      for (final m in RegExp(r'<programme\b([^>]*)>([\s\S]*?)</programme>', caseSensitive: false).allMatches(xml)) {
         final attrs = m.group(1)!;
-        final id = RegExp(r'\\bchannel="([^"]+)"').firstMatch(attrs)?.group(1);
+        final id = RegExp(r'\bchannel="([^"]+)"').firstMatch(attrs)?.group(1);
         if (id == null || !idsCanal.values.contains(id)) continue;
-        final inicioRaw = RegExp(r'\\bstart="([^"]+)"').firstMatch(attrs)?.group(1);
-        final finRaw = RegExp(r'\\bstop="([^"]+)"').firstMatch(attrs)?.group(1);
+        final inicioRaw = RegExp(r'\bstart="([^"]+)"').firstMatch(attrs)?.group(1);
+        final finRaw = RegExp(r'\bstop="([^"]+)"').firstMatch(attrs)?.group(1);
         final inicio = inicioRaw == null ? null : _fechaXmltv(inicioRaw);
         final fin = finRaw == null ? null : _fechaXmltv(finRaw);
         if (inicio == null || fin == null) continue;
         final body = m.group(2)!;
-        final tituloRaw = RegExp(r'<title[^>]*>([\\s\\S]*?)</title>', caseSensitive: false).firstMatch(body)?.group(1);
+        final tituloRaw = RegExp(r'<title[^>]*>([\s\S]*?)</title>', caseSensitive: false).firstMatch(body)?.group(1);
         if (tituloRaw == null) continue;
         final titulo = _decodificarXml(tituloRaw.replaceAll(RegExp(r'<[^>]+>'), '').trim());
-        final descRaw = RegExp(r'<desc[^>]*>([\\s\\S]*?)</desc>', caseSensitive: false).firstMatch(body)?.group(1);
+        final descRaw = RegExp(r'<desc[^>]*>([\s\S]*?)</desc>', caseSensitive: false).firstMatch(body)?.group(1);
         final desc = descRaw == null ? null : _decodificarXml(descRaw.replaceAll(RegExp(r'<[^>]+>'), '').trim());
         (nuevos[id] ??= []).add(EpgPrograma(inicio: inicio, fin: fin, titulo: titulo, descripcion: desc));
       }
@@ -304,14 +308,14 @@ class _PantallaIptvPrincipalState extends State<PantallaIptvPrincipal> {
   }
 
   EpgPrograma? _programaActual(CanalIptv canal) {
-    final id = (canal.epgId?.isNotEmpty == true) ? canal.epgId! : _epgPorCanal.keys.cast<String?>().firstWhere((k) => k != null && _normalizarNombre(canal.epgNombre ?? canal.nombre) == _normalizarNombre(k), orElse: () => null) ?? '';
+    final id = (canal.epgId?.isNotEmpty == true) ? canal.epgId! : (_epgIdPorNombre[_normalizarNombre(canal.epgNombre ?? canal.nombre)] ?? '');
     final ahora = DateTime.now();
     for (final p in _epgPorCanal[id] ?? const <EpgPrograma>[]) { if (!ahora.isBefore(p.inicio) && ahora.isBefore(p.fin)) return p; }
     return null;
   }
 
   EpgPrograma? _programaSiguiente(CanalIptv canal) {
-    final id = (canal.epgId ?? '').trim();
+    final id = (canal.epgId?.isNotEmpty == true) ? canal.epgId! : (_epgIdPorNombre[_normalizarNombre(canal.epgNombre ?? canal.nombre)] ?? '');
     final ahora = DateTime.now();
     for (final p in _epgPorCanal[id] ?? const <EpgPrograma>[]) { if (p.inicio.isAfter(ahora)) return p; }
     return null;
@@ -323,7 +327,7 @@ class _PantallaIptvPrincipalState extends State<PantallaIptvPrincipal> {
     final ancho = MediaQuery.of(context).size.width;
     return Positioned(
       left: 12, top: 12, bottom: 12,
-      width: (ancho * 0.42).clamp(280.0, 440.0),
+      width: (ancho * 0.42).clamp(280.0, 440.0).toDouble(),
       child: Material(
         color: const Color(0xF20D1117),
         borderRadius: BorderRadius.circular(14),
