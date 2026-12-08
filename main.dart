@@ -75,6 +75,7 @@ class _PantallaIptvPrincipalState extends State<PantallaIptvPrincipal> {
   List<CanalIptv> _canales = [];
   final Map<String, List<EpgPrograma>> _epgPorCanal = {};
   final Map<String, String> _epgIdPorNombre = {};
+  final Set<String> _idsEpgDisponibles = {};
   bool _cargandoEpg = false;
   bool _mostrarGuia = false;
   int _indiceActual = -1;
@@ -271,12 +272,15 @@ class _PantallaIptvPrincipalState extends State<PantallaIptvPrincipal> {
       }
       final idsPorNombre = <String, String>{};
       for (final entry in nombresXml.entries) { idsPorNombre[_normalizarNombre(entry.value)] = entry.key; }
-      if (mounted) setState(() { _epgIdPorNombre..clear()..addAll(idsPorNombre); });
+      if (mounted) setState(() {
+        _epgIdPorNombre..clear()..addAll(idsPorNombre);
+        _idsEpgDisponibles..clear()..addAll(nombresXml.keys);
+      });
       final idsCanal = <int, String>{};
       for (var i = 0; i < _canales.length; i++) {
         final c = _canales[i];
         final id = (c.epgId ?? '').trim();
-        if (id.isNotEmpty) { idsCanal[i] = id; continue; }
+        if (id.isNotEmpty && nombresXml.containsKey(id)) { idsCanal[i] = id; continue; }
         final nombre = _normalizarNombre(c.epgNombre ?? c.nombre);
         if (idsPorNombre.containsKey(nombre)) idsCanal[i] = idsPorNombre[nombre]!;
       }
@@ -309,15 +313,21 @@ class _PantallaIptvPrincipalState extends State<PantallaIptvPrincipal> {
     }
   }
 
+  String _resolverIdEpg(CanalIptv canal) {
+    final id = (canal.epgId ?? '').trim();
+    if (id.isNotEmpty && _idsEpgDisponibles.contains(id)) return id;
+    return _epgIdPorNombre[_normalizarNombre(canal.epgNombre ?? canal.nombre)] ?? '';
+  }
+
   EpgPrograma? _programaActual(CanalIptv canal) {
-    final id = (canal.epgId?.isNotEmpty == true) ? canal.epgId! : (_epgIdPorNombre[_normalizarNombre(canal.epgNombre ?? canal.nombre)] ?? '');
+    final id = _resolverIdEpg(canal);
     final ahora = DateTime.now();
     for (final p in _epgPorCanal[id] ?? const <EpgPrograma>[]) { if (!ahora.isBefore(p.inicio) && ahora.isBefore(p.fin)) return p; }
     return null;
   }
 
   EpgPrograma? _programaSiguiente(CanalIptv canal) {
-    final id = (canal.epgId?.isNotEmpty == true) ? canal.epgId! : (_epgIdPorNombre[_normalizarNombre(canal.epgNombre ?? canal.nombre)] ?? '');
+    final id = _resolverIdEpg(canal);
     final ahora = DateTime.now();
     for (final p in _epgPorCanal[id] ?? const <EpgPrograma>[]) { if (p.inicio.isAfter(ahora)) return p; }
     return null;
