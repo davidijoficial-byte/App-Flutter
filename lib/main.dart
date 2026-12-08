@@ -501,10 +501,12 @@ class _PantallaIptvPrincipalState extends State<PantallaIptvPrincipal> {
     final controller = _videoController;
     final tieneVideoListo = controller != null && controller.value.isInitialized;
 
-    return Focus(
-      autofocus: true,
-      onKeyEvent: _manejarTeclaTv,
-      child: Scaffold(
+    return FocusTraversalGroup(
+      policy: ReadingOrderTraversalPolicy(),
+      child: Focus(
+        autofocus: false,
+        onKeyEvent: _manejarTeclaTv,
+        child: Scaffold(
         body: SafeArea(
           top: !_pantallaCompleta,
           bottom: !_pantallaCompleta,
@@ -513,6 +515,7 @@ class _PantallaIptvPrincipalState extends State<PantallaIptvPrincipal> {
           child: _pantallaCompleta
               ? _construirVistaPantallaCompleta(tieneVideoListo, controller)
               : _construirVistaNormal(tieneVideoListo, controller),
+        ),
         ),
       ),
     );
@@ -597,6 +600,7 @@ class _PantallaIptvPrincipalState extends State<PantallaIptvPrincipal> {
                 child: TextField(
                   controller: _urlController,
                   focusNode: _urlFocusNode,
+                  autofocus: true,
                   keyboardType: TextInputType.url,
                   textInputAction: TextInputAction.go,
                   onSubmitted: (_) => _cargarListaM3u(),
@@ -757,6 +761,8 @@ class _BotonTvFocusableState extends State<_BotonTvFocusable> {
 
     return Focus(
       focusNode: widget.focusNode,
+      canRequestFocus: habilitado,
+      skipTraversal: !habilitado,
       onFocusChange: (focused) {
         if (mounted) {
           setState(() => _tieneFoco = focused);
@@ -842,6 +848,7 @@ class _TarjetaCanalTvState extends State<_TarjetaCanalTv> {
     return Padding(
       padding: const EdgeInsets.only(bottom: 6),
       child: Focus(
+        canRequestFocus: true,
         onFocusChange: (focused) {
           if (mounted) {
             setState(() => _tieneFoco = focused);
