@@ -272,10 +272,12 @@ class _PantallaIptvPrincipalState extends State<PantallaIptvPrincipal> {
       }
       final idsPorNombre = <String, String>{};
       for (final entry in nombresXml.entries) { idsPorNombre[_normalizarNombre(entry.value)] = entry.key; }
-      if (mounted) setState(() {
-        _epgIdPorNombre..clear()..addAll(idsPorNombre);
-        _idsEpgDisponibles..clear()..addAll(nombresXml.keys);
-      });
+      if (mounted) {
+        setState(() {
+          _epgIdPorNombre..clear()..addAll(idsPorNombre);
+          _idsEpgDisponibles..clear()..addAll(nombresXml.keys);
+        });
+      }
       final idsCanal = <int, String>{};
       for (var i = 0; i < _canales.length; i++) {
         final c = _canales[i];
@@ -308,9 +310,13 @@ class _PantallaIptvPrincipalState extends State<PantallaIptvPrincipal> {
         (nuevos[id] ??= []).add(EpgPrograma(inicio: inicio, fin: fin, titulo: titulo, descripcion: desc));
       }
       for (final lista in nuevos.values) { lista.sort((a, b) => a.inicio.compareTo(b.inicio)); }
-      if (mounted) setState(() { _epgPorCanal
-        ..clear()
-        ..addAll(nuevos); });
+      if (mounted) {
+        setState(() {
+          _epgPorCanal
+            ..clear()
+            ..addAll(nuevos);
+        });
+      }
     } catch (e) {
       // La reproducción continúa aunque la guía no esté disponible.
     } finally {
