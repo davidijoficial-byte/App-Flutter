@@ -36,7 +36,7 @@ jobs:
           mkdir -p lib
           cp main.dart lib/main.dart
 
-      - name: Configure network permissions
+      - name: Remove generated placeholder test\n        run: rm -f test/widget_test.dart\n\n      - name: Configure network permissions
         run: |
           python3 - <<'PY'
           from pathlib import Path
