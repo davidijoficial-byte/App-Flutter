@@ -14,12 +14,25 @@ class CanalIptv {
   final String nombre;
   final String url;
   final String? grupo;
+  final String? epgId;
+  final String? epgNombre;
 
   const CanalIptv({
     required this.nombre,
     required this.url,
     this.grupo,
+    this.epgId,
+    this.epgNombre,
   });
+}
+
+class EpgPrograma {
+  final DateTime inicio;
+  final DateTime fin;
+  final String titulo;
+  final String? descripcion;
+
+  const EpgPrograma({required this.inicio, required this.fin, required this.titulo, this.descripcion});
 }
 
 class IptvTailscaleApp extends StatelessWidget {
@@ -58,7 +71,11 @@ class _PantallaIptvPrincipalState extends State<PantallaIptvPrincipal> {
   final FocusNode _siguienteFocusNode = FocusNode();
   final FocusNode _pantallaCompletaFocusNode = FocusNode();
 
+  static const String _urlEpg = 'https://raw.githubusercontent.com/davidmuma/EPG_dobleM/master/guiatv.xml';
   List<CanalIptv> _canales = [];
+  final Map<String, List<EpgPrograma>> _epgPorCanal = {};
+  bool _cargandoEpg = false;
+  bool _mostrarGuia = false;
   int _indiceActual = -1;
   bool _cargandoLista = false;
   String? _mensajeError;
@@ -136,6 +153,7 @@ class _PantallaIptvPrincipalState extends State<PantallaIptvPrincipal> {
             _indiceActual = 0;
             _mensajeError = null;
           });
+          await _cargarEpg();
           await _reproducirCanal(0);
         }
       } else {
@@ -174,6 +192,8 @@ class _PantallaIptvPrincipalState extends State<PantallaIptvPrincipal> {
       if (linea.startsWith('#EXTINF:')) {
         final grupoMatch = RegExp(r'group-title="([^"]*)"').firstMatch(linea);
         grupoPendiente = grupoMatch?.group(1);
+        final epgId = RegExp(r'tvg-id="([^"]*)"').firstMatch(linea)?.group(1);
+        final epgNombre = RegExp(r'tvg-name="([^"]*)"').firstMatch(linea)?.group(1);
 
         final comaIndex = linea.lastIndexOf(',');
         nombrePendiente = comaIndex != -1
@@ -190,6 +210,8 @@ class _PantallaIptvPrincipalState extends State<PantallaIptvPrincipal> {
               nombre: nombrePendiente ?? 'Canal ${resultado.length + 1}',
               url: linea,
               grupo: grupoPendiente,
+              epgId: RegExp(r'tvg-id="([^"]*)"').firstMatch(nombrePendiente == null ? '' : lineas.firstWhere((l) => l.trim().startsWith('#EXTINF:') && l.contains(nombrePendiente!), orElse: () => ''))?.group(1),
+              epgNombre: nombrePendiente,
             ),
           );
         }
@@ -199,6 +221,155 @@ class _PantallaIptvPrincipalState extends State<PantallaIptvPrincipal> {
     }
 
     return resultado;
+  }
+
+  String _decodificarXml(String valor) => valor
+      .replaceAll('&amp;', '&')
+      .replaceAll('&lt;', '<')
+      .replaceAll('&gt;', '>')
+      .replaceAll('&quot;', '"')
+      .replaceAll('&apos;', "'")
+      .replaceAll('&#39;', "'");
+
+  String _normalizarNombre(String valor) => valor
+      .toLowerCase()
+      .replaceAll(RegExp(r'[^a-z0-9áéíóúüñ]+'), ' ')
+      .trim();
+
+  DateTime? _fechaXmltv(String valor) {
+    final match = RegExp(r'^(\\d{4})(\\d{2})(\\d{2})(\\d{2})(\\d{2})(\\d{2})').firstMatch(valor.trim());
+    if (match == null) return null;
+    try {
+      final utc = DateTime.utc(
+        int.parse(match.group(1)!), int.parse(match.group(2)!), int.parse(match.group(3)!),
+        int.parse(match.group(4)!), int.parse(match.group(5)!), int.parse(match.group(6)!),
+      );
+      final zona = RegExp(r'([+-])(\\d{2})(\\d{2})').firstMatch(valor.trim());
+      if (zona == null) return utc.toLocal();
+      final minutos = (int.parse(zona.group(2)!) * 60 + int.parse(zona.group(3)!)) * (zona.group(1) == '+' ? 1 : -1);
+      return utc.subtract(Duration(minutes: minutos)).toLocal();
+    } catch (_) { return null; }
+  }
+
+  Future<void> _cargarEpg() async {
+    if (_canales.isEmpty) return;
+    if (mounted) setState(() => _cargandoEpg = true);
+    try {
+      final response = await http.get(Uri.parse(_urlEpg), headers: {'User-Agent': 'Mozilla/5.0'}).timeout(const Duration(seconds: 35));
+      if (response.statusCode < 200 || response.statusCode >= 300) throw Exception('HTTP ${response.statusCode}');
+      final xml = response.body;
+      final nombresXml = <String, String>{};
+      for (final m in RegExp(r'<channel\\b([^>]*)>([\\s\\S]*?)</channel>', caseSensitive: false).allMatches(xml)) {
+        final id = RegExp(r'\\bid="([^"]+)"').firstMatch(m.group(1)!)?.group(1);
+        final nombre = RegExp(r'<display-name[^>]*>([\\s\\S]*?)</display-name>', caseSensitive: false).firstMatch(m.group(2)!)?.group(1);
+        if (id != null && nombre != null) nombresXml[id] = _decodificarXml(nombre.replaceAll(RegExp(r'<[^>]+>'), '').trim());
+      }
+      final idsPorNombre = <String, String>{};
+      for (final entry in nombresXml.entries) { idsPorNombre[_normalizarNombre(entry.value)] = entry.key; }
+      final idsCanal = <int, String>{};
+      for (var i = 0; i < _canales.length; i++) {
+        final c = _canales[i];
+        final id = (c.epgId ?? '').trim();
+        if (id.isNotEmpty) { idsCanal[i] = id; continue; }
+        final nombre = _normalizarNombre(c.epgNombre ?? c.nombre);
+        if (idsPorNombre.containsKey(nombre)) idsCanal[i] = idsPorNombre[nombre]!;
+      }
+      final nuevos = <String, List<EpgPrograma>>{};
+      for (final m in RegExp(r'<programme\\b([^>]*)>([\\s\\S]*?)</programme>', caseSensitive: false).allMatches(xml)) {
+        final attrs = m.group(1)!;
+        final id = RegExp(r'\\bchannel="([^"]+)"').firstMatch(attrs)?.group(1);
+        if (id == null || !idsCanal.values.contains(id)) continue;
+        final inicioRaw = RegExp(r'\\bstart="([^"]+)"').firstMatch(attrs)?.group(1);
+        final finRaw = RegExp(r'\\bstop="([^"]+)"').firstMatch(attrs)?.group(1);
+        final inicio = inicioRaw == null ? null : _fechaXmltv(inicioRaw);
+        final fin = finRaw == null ? null : _fechaXmltv(finRaw);
+        if (inicio == null || fin == null) continue;
+        final body = m.group(2)!;
+        final tituloRaw = RegExp(r'<title[^>]*>([\\s\\S]*?)</title>', caseSensitive: false).firstMatch(body)?.group(1);
+        if (tituloRaw == null) continue;
+        final titulo = _decodificarXml(tituloRaw.replaceAll(RegExp(r'<[^>]+>'), '').trim());
+        final descRaw = RegExp(r'<desc[^>]*>([\\s\\S]*?)</desc>', caseSensitive: false).firstMatch(body)?.group(1);
+        final desc = descRaw == null ? null : _decodificarXml(descRaw.replaceAll(RegExp(r'<[^>]+>'), '').trim());
+        (nuevos[id] ??= []).add(EpgPrograma(inicio: inicio, fin: fin, titulo: titulo, descripcion: desc));
+      }
+      for (final lista in nuevos.values) { lista.sort((a, b) => a.inicio.compareTo(b.inicio)); }
+      if (mounted) setState(() { _epgPorCanal
+        ..clear()
+        ..addAll(nuevos); });
+    } catch (e) {
+      // La reproducción continúa aunque la guía no esté disponible.
+    } finally {
+      if (mounted) setState(() => _cargandoEpg = false);
+    }
+  }
+
+  EpgPrograma? _programaActual(CanalIptv canal) {
+    final id = (canal.epgId?.isNotEmpty == true) ? canal.epgId! : _epgPorCanal.keys.cast<String?>().firstWhere((k) => k != null && _normalizarNombre(canal.epgNombre ?? canal.nombre) == _normalizarNombre(k), orElse: () => null) ?? '';
+    final ahora = DateTime.now();
+    for (final p in _epgPorCanal[id] ?? const <EpgPrograma>[]) { if (!ahora.isBefore(p.inicio) && ahora.isBefore(p.fin)) return p; }
+    return null;
+  }
+
+  EpgPrograma? _programaSiguiente(CanalIptv canal) {
+    final id = (canal.epgId ?? '').trim();
+    final ahora = DateTime.now();
+    for (final p in _epgPorCanal[id] ?? const <EpgPrograma>[]) { if (p.inicio.isAfter(ahora)) return p; }
+    return null;
+  }
+
+  String _hora(DateTime fecha) => '${fecha.hour.toString().padLeft(2, '0')}:${fecha.minute.toString().padLeft(2, '0')}';
+
+  Widget _construirGuiaFlotante() {
+    final ancho = MediaQuery.of(context).size.width;
+    return Positioned(
+      left: 12, top: 12, bottom: 12,
+      width: (ancho * 0.42).clamp(280.0, 440.0),
+      child: Material(
+        color: const Color(0xF20D1117),
+        borderRadius: BorderRadius.circular(14),
+        child: Container(
+          decoration: BoxDecoration(borderRadius: BorderRadius.circular(14), border: Border.all(color: const Color(0xFF30363D))),
+          child: Column(children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 12, 8, 10),
+              child: Row(children: [
+                const Icon(Icons.live_tv, color: Color(0xFF58A6FF)),
+                const SizedBox(width: 8),
+                const Expanded(child: Text('GUÍA DE CANALES', style: TextStyle(fontWeight: FontWeight.bold, letterSpacing: 0.8))),
+                IconButton(tooltip: 'Cerrar guía', onPressed: () => setState(() => _mostrarGuia = false), icon: const Icon(Icons.close)),
+              ]),
+            ),
+            const Divider(height: 1, color: Color(0xFF30363D)),
+            Expanded(child: _canales.isEmpty
+              ? const Center(child: Text('Carga una lista IPTV para ver los canales.'))
+              : ListView.builder(itemCount: _canales.length, itemBuilder: (context, index) {
+                  final canal = _canales[index];
+                  final actual = _programaActual(canal);
+                  final siguiente = _programaSiguiente(canal);
+                  final activo = index == _indiceActual;
+                  return InkWell(
+                    onTap: () { setState(() => _mostrarGuia = false); _reproducirCanal(index); },
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                      decoration: BoxDecoration(color: activo ? const Color(0x332F81F7) : Colors.transparent, border: const Border(bottom: BorderSide(color: Color(0x2230363D)))),
+                      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        SizedBox(width: 30, child: Text('${index + 1}', style: TextStyle(color: activo ? const Color(0xFF58A6FF) : Colors.white54, fontWeight: FontWeight.bold))),
+                        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Text(canal.nombre, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontWeight: FontWeight.w700, color: activo ? const Color(0xFF79C0FF) : Colors.white)),
+                          const SizedBox(height: 4),
+                          if (actual != null) Text('AHORA · ${_hora(actual.inicio)}  ${actual.titulo}', maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11, color: Color(0xFF3FB950)))
+                          else Text(_cargandoEpg ? 'Cargando programación…' : (canal.grupo ?? 'Programación no disponible'), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11, color: Colors.white54)),
+                          if (siguiente != null) Padding(padding: const EdgeInsets.only(top: 3), child: Text('DESPUÉS · ${_hora(siguiente.inicio)}  ${siguiente.titulo}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 10, color: Colors.white60))),
+                        ])),
+                        if (activo) const Padding(padding: EdgeInsets.only(left: 6, top: 2), child: Icon(Icons.equalizer, size: 17, color: Color(0xFF3FB950))),
+                      ]),
+                    ),
+                  );
+                })),
+          ]),
+        ),
+      ),
+    );
   }
 
   Future<void> _reproducirCanal(int indice) async {
@@ -347,6 +518,12 @@ class _PantallaIptvPrincipalState extends State<PantallaIptvPrincipal> {
               const CircularProgressIndicator(),
             Positioned(
               top: 16,
+              left: 16,
+              child: _BotonTvFocusable(label: _mostrarGuia ? 'Ocultar guía' : 'Guía', icono: Icons.list_alt, onPressed: () => setState(() => _mostrarGuia = !_mostrarGuia)),
+            ),
+            if (_mostrarGuia) _construirGuiaFlotante(),
+            Positioned(
+              top: 16,
               right: 16,
               child: _BotonTvFocusable(
                 label: 'Salir',
@@ -460,6 +637,8 @@ class _PantallaIptvPrincipalState extends State<PantallaIptvPrincipal> {
                       'Sin reproducción activa',
                       style: TextStyle(color: Colors.white54),
                     ),
+                  Positioned(top: 8, left: 8, child: _BotonTvFocusable(label: _mostrarGuia ? 'Ocultar guía' : 'Guía', icono: Icons.list_alt, onPressed: () => setState(() => _mostrarGuia = !_mostrarGuia))),
+                  if (_mostrarGuia) _construirGuiaFlotante(),
                 ],
               ),
             ),
