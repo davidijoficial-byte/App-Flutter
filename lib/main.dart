@@ -280,9 +280,14 @@ class _PantallaIptvPrincipalState extends State<PantallaIptvPrincipal> {
       for (var i = 0; i < _canales.length; i++) {
         final c = _canales[i];
         final id = (c.epgId ?? '').trim();
-        if (id.isNotEmpty && nombresXml.containsKey(id)) { idsCanal[i] = id; continue; }
+        if (id.isNotEmpty && nombresXml.containsKey(id)) {
+          idsCanal[i] = id;
+          continue;
+        }
         final nombre = _normalizarNombre(c.epgNombre ?? c.nombre);
-        if (idsPorNombre.containsKey(nombre)) idsCanal[i] = idsPorNombre[nombre]!;
+        if (idsPorNombre.containsKey(nombre)) {
+          idsCanal[i] = idsPorNombre[nombre]!;
+        }
       }
       final nuevos = <String, List<EpgPrograma>>{};
       for (final m in RegExp(r'<programme\b([^>]*)>([\s\S]*?)</programme>', caseSensitive: false).allMatches(xml)) {
